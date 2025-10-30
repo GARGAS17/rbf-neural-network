@@ -77,15 +77,34 @@ class RBFNetwork:
         distances : array-like, shape (n_samples, num_centers)
             Matriz de distancias
         """
-        n_samples = X.shape[0]
-        distances = np.zeros((n_samples, self.num_centers))
-        
-        for i in range(n_samples):
-            for j in range(self.num_centers):
-                # D_pj = sqrt(sum((X_p - R_j)^2))
-                distances[i, j] = np.sqrt(np.sum((X[i] - self.centers[j]) ** 2))
-        
-        return distances
+        try:
+            # Asegurarse de que X sea un array numpy 2D
+            X = np.asarray(X)
+            if X.ndim == 1:
+                X = X.reshape(1, -1)
+            
+            # Asegurarse de que los centros sean un array numpy 2D
+            self.centers = np.asarray(self.centers)
+            if self.centers.ndim == 1:
+                self.centers = self.centers.reshape(1, -1)
+            
+            # Verificar dimensiones
+            if X.shape[1] != self.centers.shape[1]:
+                raise ValueError(f"Dimensión de entrada ({X.shape[1]}) no coincide con la dimensión de los centros ({self.centers.shape[1]})")
+            
+            n_samples = X.shape[0]
+            distances = np.zeros((n_samples, self.num_centers))
+            
+            # Calcular distancias de forma vectorizada
+            for i in range(n_samples):
+                distances[i, :] = np.sqrt(np.sum((X[i] - self.centers) ** 2, axis=1))
+            
+            return distances
+            
+        except Exception as e:
+            print(f"Error en _calculate_distances: {str(e)}")
+            print(f"Forma de X: {X.shape}, Forma de centers: {self.centers.shape}")
+            raise
     
     def _activation_function(self, distances):
         """
@@ -195,14 +214,20 @@ class RBFNetwork:
         # Calcular métricas
         y_pred = self.predict(X)
         
-        # Error General (EG)
-        eg = np.mean(np.abs(y - y_pred))
+        # Convertir a arrays numpy si son pandas Series
+        y_true = y.ravel() if hasattr(y, 'ravel') else np.ravel(y)
+        y_pred = y_pred.ravel() if hasattr(y_pred, 'ravel') else np.ravel(y_pred)
         
-        # MAE
-        mae = mean_absolute_error(y, y_pred)
+        # Error General (EG) - en proporción al rango de los datos
+        error_abs = np.abs(y_true - y_pred)
+        rango = np.max(y_true) - np.min(y_true)
+        eg = np.mean(error_abs) / rango if rango != 0 else np.mean(error_abs)
         
-        # RMSE
-        rmse = np.sqrt(mean_squared_error(y, y_pred))
+        # MAE - Error medio absoluto en proporción
+        mae = mean_absolute_error(y_true, y_pred) / rango if rango != 0 else mean_absolute_error(y_true, y_pred)
+        
+        # RMSE - Error cuadrático medio en proporción
+        rmse = np.sqrt(mean_squared_error(y_true, y_pred)) / rango if rango != 0 else np.sqrt(mean_squared_error(y_true, y_pred))
         
         history = {
             'EG': eg,

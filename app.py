@@ -365,9 +365,9 @@ with tab2:
         # Preparar datos
         if st.session_state.X_train is None:
             df = st.session_state.df
-            X = df[st.session_state.input_cols].apply(pd.to_numeric, errors='coerce').fillna(0).values
-            y = df[st.session_state.output_cols].apply(pd.to_numeric, errors='coerce').fillna(0).values
-
+            # Asegurarse de que X e y sean arrays numpy
+            X = df[st.session_state.input_cols].apply(pd.to_numeric, errors='coerce').fillna(0).to_numpy()
+            y = df[st.session_state.output_cols].apply(pd.to_numeric, errors='coerce').fillna(0).to_numpy()
             
             # Normalizar datos
             if normalization != "Ninguna":
@@ -527,7 +527,10 @@ with tab3:
                 input_values.append(val)
         
         if st.button("🔮 Predecir"):
-            X_input = np.array([input_values])
+            # Crear DataFrame con los inputs para asegurar el orden correcto de las columnas
+            input_dict = {col: [val] for col, val in zip(st.session_state.input_cols, input_values)}
+            X_input = pd.DataFrame(input_dict)
+            X_input = X_input[st.session_state.input_cols].values  # Asegurar el orden correcto
             
             # Normalizar si es necesario
             if st.session_state.scaler_X is not None:
@@ -589,9 +592,18 @@ with tab3:
                         
                         from sklearn.metrics import mean_absolute_error, mean_squared_error
                         
-                        mae = mean_absolute_error(y_true, y_pred)
-                        rmse = np.sqrt(mean_squared_error(y_true, y_pred))
-                        eg = np.mean(np.abs(y_true - y_pred))
+                        # Convertir a arrays numpy y aplanar
+                        y_true = np.ravel(y_true)
+                        y_pred = np.ravel(y_pred)
+                        
+                        # Calcular el rango de los valores reales
+                        rango = np.max(y_true) - np.min(y_true)
+                        
+                        # Calcular métricas en proporción al rango
+                        error_abs = np.abs(y_true - y_pred)
+                        eg = np.mean(error_abs) / rango if rango != 0 else np.mean(error_abs)
+                        mae = mean_absolute_error(y_true, y_pred) / rango if rango != 0 else mean_absolute_error(y_true, y_pred)
+                        rmse = np.sqrt(mean_squared_error(y_true, y_pred)) / rango if rango != 0 else np.sqrt(mean_squared_error(y_true, y_pred))
                         
                         col1, col2, col3 = st.columns(3)
                         with col1:

@@ -81,17 +81,51 @@ def save_model(model, filename):
         Ruta del archivo
     """
     try:
-        with open(filename, 'wb') as f:
-            pickle.dump(model, f)
+        # Verificar que el modelo tiene los atributos necesarios
+        required_attrs = ['num_centers', 'activation', 'center_method', 'error_optimo', 
+                         'centers', 'weights', 'trained']
+        for attr in required_attrs:
+            if not hasattr(model, attr):
+                raise ValueError(f"El modelo no tiene el atributo requerido: {attr}")
+        
+        # Crear el directorio si no existe
+        import os
+        dirname = os.path.dirname(filename)
+        if dirname:
+            os.makedirs(dirname, exist_ok=True)
+        
+        # Crear una copia de seguridad temporal
+        temp_filename = filename + '.temp'
+        
+        # Guardar primero en archivo temporal
+        with open(temp_filename, 'wb') as f:
+            pickle.dump(model, f, protocol=4)  # Usar protocolo 4 para mejor compatibilidad
+        
+        # Verificar que el archivo temporal se guardó correctamente
+        if not os.path.exists(temp_filename) or os.path.getsize(temp_filename) == 0:
+            raise ValueError("Error al guardar el archivo temporal")
+        
+        # Si todo está bien, mover el archivo temporal al nombre final
+        if os.path.exists(filename):
+            os.remove(filename)  # Eliminar archivo existente si existe
+        os.rename(temp_filename, filename)
+        
+        print(f"✅ Modelo guardado exitosamente en {filename}")
         return True
+    
     except Exception as e:
-        print(f"Error al guardar modelo: {str(e)}")
+        print(f"❌ Error al guardar modelo: {str(e)}")
+        # Limpiar archivos temporales si hubo error
+        import os
+        temp_filename = filename + '.temp'
+        if os.path.exists(temp_filename):
+            os.remove(temp_filename)
         return False
 
 
 def load_model(filename):
     """
-    Carga un modelo desde un archivo pickle
+    Carga un modelo desde un archivo pickle y verifica su consistencia
     
     Parámetros:
     -----------
@@ -104,11 +138,49 @@ def load_model(filename):
         Modelo cargado
     """
     try:
+        # Verificar que el archivo existe y no está vacío
+        import os
+        if not os.path.exists(filename):
+            raise FileNotFoundError(f"❌ El archivo {filename} no existe")
+        if os.path.getsize(filename) == 0:
+            raise ValueError(f"❌ El archivo {filename} está vacío")
+        
+        print(f"📂 Cargando modelo desde {filename}...")
+        
+        # Cargar el modelo
         with open(filename, 'rb') as f:
             model = pickle.load(f)
+        
+        # Verificar que el modelo tiene los atributos necesarios
+        required_attrs = ['num_centers', 'activation', 'center_method', 'error_optimo', 
+                         'centers', 'weights', 'trained']
+        for attr in required_attrs:
+            if not hasattr(model, attr):
+                raise ValueError(f"❌ El modelo no tiene el atributo requerido: {attr}")
+        
+        # Verificar que el modelo está entrenado
+        if not model.trained:
+            raise ValueError("❌ El modelo no está entrenado")
+        
+        # Verificar la consistencia de los pesos y centros
+        if model.centers is None or model.weights is None:
+            raise ValueError("❌ El modelo no tiene pesos o centros definidos")
+        
+        # Verificar las dimensiones
+        n_features = model.centers.shape[1]
+        n_outputs = model.weights.shape[1] if len(model.weights.shape) > 1 else 1
+        
+        print("✅ Verificación del modelo:")
+        print(f"   • Número de características: {n_features}")
+        print(f"   • Número de salidas: {n_outputs}")
+        print(f"   • Número de centros: {model.num_centers}")
+        print(f"   • Función de activación: {model.activation}")
+        print(f"   • Método de centros: {model.center_method}")
+        
         return model
+    
     except Exception as e:
-        print(f"Error al cargar modelo: {str(e)}")
+        print(f"❌ Error al cargar modelo: {str(e)}")
         return None
 
 
@@ -181,8 +253,12 @@ def plot_yd_vs_yr(y_true, y_pred, dataset_name=''):
     ax2.scatter(y_true, y_pred, alpha=0.6, s=100)
     
     # Línea diagonal perfecta
-    min_val = min(y_true.min(), y_pred.min())
-    max_val = max(y_true.max(), y_pred.max())
+    # Convertir a arrays numpy si son series de pandas
+    y_true_np = y_true.to_numpy() if hasattr(y_true, 'to_numpy') else np.array(y_true)
+    y_pred_np = y_pred.to_numpy() if hasattr(y_pred, 'to_numpy') else np.array(y_pred)
+    
+    min_val = min(np.min(y_true_np), np.min(y_pred_np))
+    max_val = max(np.max(y_true_np), np.max(y_pred_np))
     ax2.plot([min_val, max_val], [min_val, max_val], 'r--', linewidth=2, label='Predicción Perfecta')
     
     ax2.set_xlabel('Salida Deseada (Yd)', fontsize=12)
